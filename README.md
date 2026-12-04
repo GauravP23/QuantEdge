@@ -1,5 +1,7 @@
 # QuantEdge — Low-Latency AI Trading Engine
 
+[![CI](https://github.com/GauravP23/QuantEdge/actions/workflows/ci.yml/badge.svg)](https://github.com/GauravP23/QuantEdge/actions/workflows/ci.yml)
+
 A unified C++/Python system that replays market data, extracts microstructure
 features, runs an ONNX model, converts predictions into risk-checked orders, and
 executes them through a price-time-priority matching engine.
@@ -67,7 +69,7 @@ python3 -m quantedge generate --rows 100000 --seed 42
 python3 -m quantedge train
 bash scripts/build.sh
 
-ctest --test-dir build --output-on-failure   # 39 C++ tests
+ctest --test-dir build --output-on-failure   # 43 C++ tests
 python3 -m pytest                            # 14 Python tests
 
 ./build/quantedge_replay --data data/test.csv \
@@ -101,29 +103,30 @@ matching; Python latency measures ONNX inference.
 
 | Pipeline | p50 | p95 | p99 | Events/s | Accuracy |
 |---|---:|---:|---:|---:|---:|
-| Python ONNX FP32 | 7.09 µs | 10.53 µs | 15.29 µs | 132,019 | 67.33% |
-| Python ONNX INT8 | 7.27 µs | 8.18 µs | 15.07 µs | 130,510 | 67.33% |
-| **C++ ONNX FP32** | **2.98 µs** | **3.38 µs** | **6.02 µs** | **316,660** | **67.33%** |
-| **C++ ONNX INT8** | **2.93 µs** | **3.19 µs** | **4.81 µs** | **327,551** | **67.33%** |
+| Python ONNX FP32 | 7.39 µs | 8.14 µs | 14.79 µs | 128,589 | 67.33% |
+| Python ONNX INT8 | 7.29 µs | 8.04 µs | 14.64 µs | 130,638 | 67.33% |
+| **C++ ONNX FP32** | **2.87 µs** | **3.13 µs** | **3.95 µs** | **335,084** | **67.33%** |
+| **C++ ONNX INT8** | **2.88 µs** | **3.13 µs** | **4.91 µs** | **333,443** | **67.33%** |
 
-**Pipeline speedup (FP32):** 2.38× at p50, 2.54× at p99, 2.40× throughput.
+**Pipeline speedup (FP32):** 2.58× at p50, 3.75× at p99, 2.61× throughput.
 
 **Signal and matching latency (C++ FP32):**
 
 | Stage | p50 | p99 |
 |---|---:|---:|
-| Feature extraction | 0.07 µs | 0.31 µs |
-| ONNX inference | 2.87 µs | 5.80 µs |
-| Signal + risk | 0.03 µs | 0.05 µs |
-| Matching execution | 0.21 µs | 0.58 µs |
-| **Total event-to-execution** | **2.98 µs** | **6.02 µs** |
+| Feature extraction | 0.07 µs | 0.33 µs |
+| ONNX inference | 2.77 µs | 3.65 µs |
+| Signal + risk | 0.03 µs | 0.04 µs |
+| Matching execution | 0.21 µs | 0.39 µs |
+| **Total event-to-execution** | **2.87 µs** | **3.95 µs** |
 
 **Model quality:** 67.33% accuracy vs 51.72% majority baseline, F1 0.658, AUC 0.726.
 FP32 and INT8 predictions agree on 100% of test events.
 
 **Matching engine:** 2,514 orders processed, 679 partial fills, 1.11M units
-matched. No rejected orders; the position cap and lot size prevent oversized
-orders.
+matched. Fill rate was **85.0%**; unfilled units were retried on the next event.
+Average execution slippage versus mid was **0.60 bps** (max 1.56 bps), and the
+position cap/lot sizing prevented oversized orders.
 
 **Simulated trading:** +2.31% vs buy-and-hold −3.50%, max drawdown −0.68%,
 1,291 closed round trips. Illustrative, not investment advice.
@@ -234,6 +237,7 @@ dynamically quantized for INT8. An MLP option is available with `--model mlp`.
 - Per-stage timing: feature, inference, signal, execution, total.
 - CPU/RSS tracking via `getrusage` and `/proc/self/status`.
 - Matching engine stores iterators for O(1) cancellation.
+- Read-only BBO/depth snapshots and a debug-only invariant validator for the book.
 
 The remaining bottleneck is ONNX Runtime call overhead (~3 µs). Matching adds
 only ~0.2 µs. A native logistic kernel would remove most runtime overhead, but
@@ -286,6 +290,8 @@ quantedge/
 │   ├── setup_onnxruntime.sh
 │   ├── build.sh
 │   └── run_all.sh
+├── .github/workflows/ci.yml   # GitHub Actions build + tests
+├── CMakePresets.json          # release / debug / ASan presets
 ├── tests/                     # 14 Python tests
 ├── CMakeLists.txt
 └── requirements.txt
@@ -299,17 +305,24 @@ Generated `data/`, `models/`, `results/`, `reports/`, `build/` and
 ## Tests
 
 ```bash
-ctest --test-dir build --output-on-failure   # 39 tests
+ctest --test-dir build --output-on-failure   # 43 tests
 python3 -m pytest                            # 14 tests
 ```
 
+The GitHub Actions workflow runs the same setup on every push: install ONNX
+Runtime C++, generate a small dataset, train the model, build the C++ binary,
+then run both test suites.
+
+
 C++ coverage:
 
-- 23 original matching-engine cases (price-time priority, partial fills, cancel, modify)
+- 27 matching-engine cases (price-time priority, partial fills, cancel, modify, snapshots, invariants)
 - feature warm-up and formulas
 - signal thresholds, spread filter and minimum holding period
 - execution fills at bid/ask, partial fills, risk clipping, P&L, commissions
 - ONNX model load/inference
+- BBO/depth snapshots and book-invariant validation
+- fill rate, VWAP fill price and slippage tracking
 - latency percentile calculations
 
 Python coverage:
