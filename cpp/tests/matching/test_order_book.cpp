@@ -279,3 +279,86 @@ TEST_CASE("Modify non-existent order returns NotFound", "[modify]") {
     Order_Book book;
     REQUIRE(book.modifyOrder(id(99), qty(5)) == ModifyResult::NotFound);
 }
+
+// ---------------------------------------------------------------------------
+// Market-data snapshots and invariants
+// ---------------------------------------------------------------------------
+TEST_CASE("Empty book has no best bid or ask", "[snapshot]") {
+    Order_Book book;
+    REQUIRE_FALSE(book.bestBid().has_value());
+    REQUIRE_FALSE(book.bestAsk().has_value());
+    const auto snapshot = book.snapshot();
+    REQUIRE(snapshot.bids.empty());
+    REQUIRE(snapshot.asks.empty());
+    REQUIRE(book.validate());
+}
+
+TEST_CASE("Best bid, best ask and depth are aggregated by price", "[snapshot]") {
+    Order_Book book;
+    rest(book, 1, Side::Buy, 99, 5);
+    rest(book, 2, Side::Buy, 99, 7);
+    rest(book, 3, Side::Buy, 98, 10);
+    rest(book, 4, Side::Sell, 101, 4);
+    rest(book, 5, Side::Sell, 101, 6);
+    rest(book, 6, Side::Sell, 102, 8);
+    REQUIRE(book.validate());
+
+    REQUIRE(book.bestBid().has_value());
+    REQUIRE(book.bestAsk().has_value());
+    REQUIRE(*book.bestBid() == px(99));
+    REQUIRE(*book.bestAsk() == px(101));
+
+    const auto snapshot = book.snapshot(2);
+    REQUIRE(snapshot.bids.size() == 2);
+    REQUIRE(snapshot.bids[0].price == px(99));
+    REQUIRE(snapshot.bids[0].quantity == qty(12));
+    REQUIRE(snapshot.bids[0].order_count == 2);
+    REQUIRE(snapshot.bids[1].price == px(98));
+    REQUIRE(snapshot.bids[1].quantity == qty(10));
+
+    REQUIRE(snapshot.asks.size() == 2);
+    REQUIRE(snapshot.asks[0].price == px(101));
+    REQUIRE(snapshot.asks[0].quantity == qty(10));
+    REQUIRE(snapshot.asks[0].order_count == 2);
+    REQUIRE(snapshot.asks[1].price == px(102));
+    REQUIRE(snapshot.asks[1].quantity == qty(8));
+}
+
+TEST_CASE("Snapshot after partial fill and cancel stays consistent", "[snapshot]") {
+    Order_Book book;
+    rest(book, 1, Side::Buy, 100, 10);
+    rest(book, 2, Side::Sell, 101, 10);
+    REQUIRE(book.validate());
+
+    auto result = book.addMarketOrder(id(3), Side::Sell, qty(4));
+    REQUIRE(result.trades.size() == 1);
+    REQUIRE(book.validate());
+    REQUIRE(book.bestBid().has_value());
+    REQUIRE(*book.bestBid() == px(100));
+    REQUIRE(book.depth(Side::Buy, 1)[0].quantity == qty(6));
+
+    REQUIRE(book.cancelOrder(id(1)) == CancelResult::Ok);
+    REQUIRE(book.validate());
+    REQUIRE_FALSE(book.bestBid().has_value());
+    REQUIRE(book.size() == 1);
+}
+
+TEST_CASE("Validate after modify and full sweep", "[snapshot]") {
+    Order_Book book;
+    rest(book, 1, Side::Buy, 99, 10);
+    rest(book, 2, Side::Sell, 101, 4);
+    REQUIRE(book.validate());
+
+    auto result = book.addMarketOrder(id(3), Side::Buy, qty(4));
+    REQUIRE(result.trades.size() == 1);
+    REQUIRE(book.validate());
+    REQUIRE(book.size() == 1);
+
+    REQUIRE(book.modifyOrder(id(1), qty(12)) == ModifyResult::Ok);
+    REQUIRE(book.validate());
+
+    auto sweep = book.addMarketOrder(id(4), Side::Sell, qty(12));
+    REQUIRE(sweep.trades.size() == 1);
+    REQUIRE(book.empty());
+    REQUIRE(book.validate());
+}

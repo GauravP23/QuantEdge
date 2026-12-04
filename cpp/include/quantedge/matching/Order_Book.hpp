@@ -5,11 +5,29 @@
 #include "Result.hpp"
 #include <algorithm>
 #include <cassert>
+#include <cstddef>
+#include <cstdint>
 #include <list>
 #include <map>
 #include <memory>
+#include <optional>
 #include <unordered_map>
 #include <vector>
+
+// Read-only view of one price level.
+struct LevelSnapshot {
+    Price price;
+    Quantity quantity{0};
+    std::size_t order_count = 0;
+};
+
+// Read-only market-data snapshot.
+struct BookSnapshot {
+    std::optional<Price> best_bid;
+    std::optional<Price> best_ask;
+    std::vector<LevelSnapshot> bids;
+    std::vector<LevelSnapshot> asks;
+};
 
 // What happened to a new order.
 struct AddOrderResult {
@@ -101,6 +119,72 @@ public:
 
     [[nodiscard]] bool empty() const noexcept { return orderMap_.empty(); }
     [[nodiscard]] std::size_t size() const noexcept { return orderMap_.size(); }
+
+    [[nodiscard]] std::optional<Price> bestBid() const noexcept {
+        if (bidList_.empty()) return std::nullopt;
+        return bidList_.begin()->first;
+    }
+
+    [[nodiscard]] std::optional<Price> bestAsk() const noexcept {
+        if (askList_.empty()) return std::nullopt;
+        return askList_.begin()->first;
+    }
+
+    [[nodiscard]] std::vector<LevelSnapshot> depth(Side side,
+                                                   std::size_t levels) const {
+        std::vector<LevelSnapshot> out;
+        const auto append = [&out, levels](const auto& book) {
+            for (auto it = book.begin(); it != book.end() && out.size() < levels; ++it) {
+                std::uint64_t total = 0;
+                for (const OrderRawPtr order : it->second) {
+                    total += order->getRemainingQuantity().value();
+                }
+                out.push_back({it->first, Quantity(static_cast<std::uint32_t>(total)),
+                               it->second.size()});
+            }
+        };
+        if (side == Side::Buy) append(bidList_);
+        else                   append(askList_);
+        return out;
+    }
+
+    [[nodiscard]] BookSnapshot snapshot(std::size_t levels = 5) const {
+        return {bestBid(), bestAsk(), depth(Side::Buy, levels), depth(Side::Sell, levels)};
+    }
+
+    /// Test/debug-only invariant check. Never call this in the matching hot path.
+    [[nodiscard]] bool validate() const noexcept {
+        std::size_t book_count = 0;
+        const auto check_side = [this, &book_count](const auto& levels,
+                                                    Side expected_side) {
+            for (auto levelIt = levels.begin(); levelIt != levels.end(); ++levelIt) {
+                if (levelIt->second.empty()) return false;
+                for (const OrderRawPtr order : levelIt->second) {
+                    if (order == nullptr || order->getSide() != expected_side ||
+                        order->getPrice() != levelIt->first ||
+                        order->getRemainingQuantity() == Quantity{0}) {
+                        return false;
+                    }
+                    const auto found = orderMap_.find(order->getOrderId());
+                    if (found == orderMap_.end() || found->second.get() != order) {
+                        return false;
+                    }
+                    ++book_count;
+                }
+            }
+            return true;
+        };
+        if (!check_side(bidList_, Side::Buy) ||
+            !check_side(askList_, Side::Sell)) {
+            return false;
+        }
+        if (book_count != orderMap_.size()) return false;
+        if (!bidList_.empty() && !askList_.empty() &&
+            bidList_.begin()->first >= askList_.begin()->first) {
+            return false;
+        }
+        return true;
+    }
 
 private:
     using Level = std::list<OrderRawPtr>;
