@@ -1,0 +1,31 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "quantedge"
+version = "1.0.0"
+description = "Low-latency AI trading engine with ONNX inference and a price-time matching engine"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+  "numpy>=1.24",
+  "pandas>=2.0",
+  "scikit-learn>=1.4",
+  "skl2onnx>=1.16",
+  "onnx>=1.15",
+  "onnxruntime>=1.18",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "streamlit>=1.30"]
+
+[project.scripts]
+quantedge = "quantedge.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["quantedge*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

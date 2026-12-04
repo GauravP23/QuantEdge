@@ -1,0 +1,14 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+build/
+third_party/
+data/*.csv
+data/metadata.json
+models/*.onnx
+models/metadata.json
+results/*.json
+results/*.csv
+reports/*.html
+reports/*.md
+.venv/
