@@ -50,6 +50,11 @@ def test_native_replay_end_to_end(trained, tmp_path):
     assert result["accuracy"] > 0.60
     assert result["pnl"]["trades"] > 0
     assert "max_drawdown" in result["pnl"]
+    execution = result["execution"]
+    assert 0.0 < execution["fill_rate"] <= 1.0
+    assert execution["requested_units"] >= execution["volume"]
+    assert execution["avg_slippage_bps"] >= 0.0
+    assert execution["max_slippage_bps"] >= execution["avg_slippage_bps"]
     assert result["cpu"]["peak_rss_mb"] > 0
     assert result["onnxruntime_version"]
 

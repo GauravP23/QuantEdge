@@ -202,7 +202,7 @@ int main(int argc, char** argv) {
                     filled = execution.execute(delta, event);
                     order_end = now_ns();
                     if (filled != 0) {
-                        fill_price = (filled > 0 ? event.ask_price : event.bid_price);
+                        fill_price = execution.last_fill_price();
                     }
                 }
                 execution.mark(features.mid);
@@ -312,6 +312,12 @@ int main(int argc, char** argv) {
              << ", \"partial_fills\": " << execution_stats.partial_fills
              << ", \"rejected_orders\": " << execution_stats.rejected_orders
              << ", \"clipped_orders\": " << execution_stats.clipped_orders
+             << ", \"requested_units\": " << execution_stats.requested_units
+             << ", \"unfilled_units\": " << execution_stats.unfilled_units
+             << ", \"fill_rate\": " << execution_stats.fill_rate
+             << ", \"avg_fill_price\": " << execution_stats.avg_fill_price
+             << ", \"avg_slippage_bps\": " << execution_stats.avg_slippage_bps
+             << ", \"max_slippage_bps\": " << execution_stats.max_slippage_bps
              << ", \"volume\": " << execution_stats.volume
              << ", \"max_position\": " << execution_stats.max_position
              << ", \"position\": " << execution_stats.position << "},\n";

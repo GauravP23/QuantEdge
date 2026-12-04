@@ -39,6 +39,11 @@ TEST(ExecutionSimulator, MarketBuyFillsAtAsk) {
     EXPECT_EQ(stats.volume, 10);
     EXPECT_EQ(stats.partial_fills, 0);
     EXPECT_EQ(stats.fees, 0.0);
+    EXPECT_EQ(stats.requested_units, 10);
+    EXPECT_EQ(stats.unfilled_units, 0);
+    EXPECT_DOUBLE_EQ(stats.fill_rate, 1.0);
+    EXPECT_NEAR(stats.avg_fill_price, 100.01, 1e-6);
+    EXPECT_NEAR(stats.avg_slippage_bps, 1.0, 1e-6);
 }
 
 TEST(ExecutionSimulator, PartialFillRetriesThroughMatchingEngine) {
@@ -51,7 +56,13 @@ TEST(ExecutionSimulator, PartialFillRetriesThroughMatchingEngine) {
     const auto thin = make_event(99.99, 100.01, 100.0, 4.0);
     EXPECT_EQ(execution.execute(10, thin), 4);
     EXPECT_EQ(execution.position(), 4);
-    EXPECT_EQ(execution.stats().partial_fills, 1);
+    const auto partial = execution.stats();
+    EXPECT_EQ(partial.partial_fills, 1);
+    EXPECT_EQ(partial.requested_units, 10);
+    EXPECT_EQ(partial.unfilled_units, 6);
+    EXPECT_DOUBLE_EQ(partial.fill_rate, 0.4);
+    EXPECT_NEAR(partial.avg_fill_price, 100.01, 1e-6);
+    EXPECT_NEAR(partial.avg_slippage_bps, 1.0, 1e-6);
 
     const auto full = make_event(99.99, 100.01);
     EXPECT_EQ(execution.execute(6, full), 6);

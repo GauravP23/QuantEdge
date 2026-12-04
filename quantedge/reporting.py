@@ -208,7 +208,8 @@ def generate_report(
         ("C++ p99 latency", _us(cpp_latency.get("p99_ns")), ""),
         ("C++ throughput", f"{_fp(cpp_fp32.get('throughput_events_per_sec'), 0)} /s", ""),
         ("Matching p50", _us(execution_latency.get("p50_ns")), ""),
-        ("Partial fills", _fp(execution.get("partial_fills"), 0), ""),
+        ("Fill rate", _pct(execution.get("fill_rate")), ""),
+        ("Avg slippage", f"{_fp(execution.get('avg_slippage_bps'))} bps", ""),
         ("FP32 accuracy", _pct(cpp_fp32.get("accuracy") or metadata.get("test_fp32", {}).get("accuracy")), ""),
         ("INT8 accuracy", _pct(cpp_int8.get("accuracy") or metadata.get("test_int8", {}).get("accuracy")), ""),
         ("Simulated P&L", _pct(pnl.get("total_return")), "pos" if (pnl.get("total_return") or 0) >= 0 else "neg"),
@@ -238,9 +239,11 @@ def generate_report(
         "For this tiny model the runtime call overhead dominates, so INT8 does not produce a "
         "consistent latency win; tail differences are within run-to-run variance.",
         f"Matching engine processed {_fp(execution.get('orders'), 0)} orders "
-        f"({_fp(execution.get('partial_fills'), 0)} partial fills) at "
+        f"({_fp(execution.get('partial_fills'), 0)} partial fills, "
+        f"{_pct(execution.get('fill_rate'))} fill rate) at "
         f"{_us(execution_latency.get('p50_ns'))} p50 and "
-        f"{_us(execution_latency.get('p99_ns'))} p99 latency.",
+        f"{_us(execution_latency.get('p99_ns'))} p99 latency; average slippage "
+        f"vs mid was {_fp(execution.get('avg_slippage_bps'))} bps.",
         f"Simulated test P&L is {_pct(pnl.get('total_return'))} versus buy & hold "
         f"{_pct(pnl.get('buy_hold_return'))}, with {_pct(pnl.get('max_drawdown'))} max drawdown.",
     ]
@@ -333,6 +336,10 @@ def _trading_table(pnl: dict[str, Any], execution: dict[str, Any] | None = None)
         ("Round trips", _fp(pnl.get("closed_trades"), 0)),
         ("Orders", _fp(execution.get("orders", pnl.get("trades")), 0)),
         ("Partial fills", _fp(execution.get("partial_fills"), 0)),
+        ("Fill rate", _pct(execution.get("fill_rate"))),
+        ("Avg fill price", "$" + _fp(execution.get("avg_fill_price"))),
+        ("Avg slippage", f"{_fp(execution.get('avg_slippage_bps'))} bps"),
+        ("Unfilled units", _fp(execution.get("unfilled_units"), 0)),
         ("Fees", "$" + _fp(pnl.get("fees"), 0)),
         ("Final equity", "$" + _fp(pnl.get("final_equity"), 0)),
     ]
@@ -380,6 +387,8 @@ def _summary_markdown(
         f"{_pct(pnl.get('buy_hold_return'))}, max drawdown {_pct(pnl.get('max_drawdown'))}",
         f"- Matching: {_fp(cpp.get('execution', {}).get('orders'), 0)} orders, "
         f"{_fp(cpp.get('execution', {}).get('partial_fills'), 0)} partial fills, "
+        f"fill rate {_pct(cpp.get('execution', {}).get('fill_rate'))}, "
+        f"avg slippage {_fp(cpp.get('execution', {}).get('avg_slippage_bps'))} bps, "
         f"p50 {_us(cpp.get('latency_ns', {}).get('execution', {}).get('p50_ns'))}",
         f"- INT8 tail latency: **{_us(results.get('cpp_int8', {}).get('latency_ns', {}).get('total', {}).get('p99_ns'))}** "
         f"vs FP32 **{_us(results.get('cpp_fp32', {}).get('latency_ns', {}).get('total', {}).get('p99_ns'))}**",

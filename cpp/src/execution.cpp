@@ -30,6 +30,9 @@ ExecutionSimulator::ExecutionSimulator(ExecutionConfig config) : config_(config)
 
 int ExecutionSimulator::execute(int delta_units, const Event& event) {
     if (delta_units == 0) return 0;
+    last_fill_price_ = 0.0;
+    last_order_notional_ = 0.0;
+    last_order_filled_ = 0;
     const int requested = delta_units;
     const int lower = -config_.max_position_units - position_;
     const int upper = config_.max_position_units - position_;
@@ -59,6 +62,7 @@ int ExecutionSimulator::execute(int delta_units, const Event& event) {
     }
 
     ++orders_;
+    requested_units_ += quantity;
     const std::uint64_t strategy_id = static_cast<std::uint64_t>(next_id_++);
     const auto result = book_.addMarketOrder(
         Order_Id(strategy_id), buy ? Side::Buy : Side::Sell, Quantity(quantity));
@@ -72,11 +76,25 @@ int ExecutionSimulator::execute(int delta_units, const Event& event) {
 
         filled += static_cast<int>(trade_quantity);
         volume_ += trade_quantity;
+        fill_notional_ += notional;
+        last_order_notional_ += notional;
         ++fill_events_;
         fees_ += fee;
         cash_ += buy ? -notional : notional;
         cash_ -= fee;
+        const double mid = 0.5 * (event.bid_price + event.ask_price);
+        if (mid > 0.0) {
+            const double slippage_bps =
+                (buy ? (price - mid) : (mid - price)) / mid * 10'000.0;
+            slippage_weighted_ += slippage_bps * static_cast<double>(trade_quantity);
+            max_slippage_bps_ = std::max(max_slippage_bps_, slippage_bps);
+        }
         on_fill(buy, trade_quantity, price, fee);
+    }
+    last_order_filled_ = filled;
+    if (last_order_filled_ > 0) {
+        last_fill_price_ = last_order_notional_ /
+                           static_cast<double>(last_order_filled_);
     }
 
     // Remaining top-of-book liquidity is cancelled; the strategy order never
@@ -175,11 +193,21 @@ ExecutionStats ExecutionSimulator::stats() const {
     out.win_rate = closed_ > 0 ? static_cast<double>(wins_) / closed_ : 0.0;
     out.avg_trade_return = closed_ > 0 ? trade_return_sum_ / closed_ : 0.0;
     out.fees = fees_;
+    out.fill_rate = requested_units_ > 0
+                        ? static_cast<double>(volume_) /
+                              static_cast<double>(requested_units_)
+                        : 0.0;
+    out.avg_fill_price = volume_ > 0 ? fill_notional_ / static_cast<double>(volume_) : 0.0;
+    out.avg_slippage_bps =
+        volume_ > 0 ? slippage_weighted_ / static_cast<double>(volume_) : 0.0;
+    out.max_slippage_bps = max_slippage_bps_;
     out.orders = orders_;
     out.fills = fill_events_;
     out.partial_fills = partial_fills_;
     out.rejected_orders = rejected_orders_;
     out.clipped_orders = clipped_orders_;
+    out.requested_units = requested_units_;
+    out.unfilled_units = std::max<std::int64_t>(0, requested_units_ - volume_);
     out.volume = volume_;
     out.trades = orders_;
     out.closed_trades = closed_;

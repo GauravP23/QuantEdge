@@ -23,11 +23,17 @@ struct ExecutionStats {
     double win_rate = 0.0;
     double avg_trade_return = 0.0;
     double fees = 0.0;
+    double fill_rate = 0.0;
+    double avg_fill_price = 0.0;
+    double avg_slippage_bps = 0.0;
+    double max_slippage_bps = 0.0;
     std::int64_t orders = 0;
     std::int64_t fills = 0;
     std::int64_t partial_fills = 0;
     std::int64_t rejected_orders = 0;
     std::int64_t clipped_orders = 0;
+    std::int64_t requested_units = 0;
+    std::int64_t unfilled_units = 0;
     std::int64_t volume = 0;
     std::int64_t trades = 0;
     std::int64_t closed_trades = 0;
@@ -56,6 +62,7 @@ public:
     int position() const { return position_; }
     double equity() const { return equity_; }
     double cash() const { return cash_; }
+    double last_fill_price() const { return last_fill_price_; }
 
 private:
     struct FillResult {
@@ -84,11 +91,18 @@ private:
     double entry_fee_ = 0.0;
     double trade_return_sum_ = 0.0;
     double fees_ = 0.0;
+    double fill_notional_ = 0.0;
+    double slippage_weighted_ = 0.0;
+    double max_slippage_bps_ = 0.0;
+    double last_fill_price_ = 0.0;
+    double last_order_notional_ = 0.0;
+    std::int64_t last_order_filled_ = 0;
     std::int64_t orders_ = 0;
     std::int64_t fill_events_ = 0;
     std::int64_t partial_fills_ = 0;
     std::int64_t rejected_orders_ = 0;
     std::int64_t clipped_orders_ = 0;
+    std::int64_t requested_units_ = 0;
     std::int64_t volume_ = 0;
     std::int64_t closed_ = 0;
     std::int64_t wins_ = 0;
